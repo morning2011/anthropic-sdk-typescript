@@ -25,7 +25,8 @@ import type { APIPromise } from '../core/api-promise';
 import { startMessagesStreamSpan } from './internal/beta-messages-request';
 import { recordStreamedMessageContent } from './internal/tracing';
 import type { MessagesCreateSpan } from './internal/tracing/types';
-import { JSON_BUF_PROPERTY, withLazyInput } from '../internal/message-stream-utils';
+import { JSON_BUF_PROPERTY, getToolInputState, withLazyInput } from '../internal/message-stream-utils';
+import { ToolInputJsonState } from '../internal/tool-input-json';
 
 export interface MessageStreamEvents {
   connect: () => void;
@@ -565,9 +566,10 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
           }
           case 'input_json_delta': {
             if (tracksToolInput(content) && this.#listeners.inputJson?.length) {
+              const state = getToolInputState(content);
               let jsonSnapshot: unknown;
               try {
-                jsonSnapshot = content.input;
+                jsonSnapshot = state ? state.snapshot() : content.input;
               } catch (err) {
                 this.#handleError(this.#toolInputParseError(content, err));
                 break;
@@ -774,8 +776,12 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
           }
           case 'input_json_delta': {
             if (snapshotContent && tracksToolInput(snapshotContent)) {
-              const jsonBuf = ((snapshotContent as any)[JSON_BUF_PROPERTY] || '') + event.delta.partial_json;
-              snapshot.content[event.index] = withLazyInput(snapshotContent, jsonBuf);
+              let state = getToolInputState(snapshotContent);
+              if (!state) {
+                state = new ToolInputJsonState();
+              }
+              state.append(event.delta.partial_json);
+              snapshot.content[event.index] = withLazyInput(snapshotContent, state.text, state);
             }
             break;
           }

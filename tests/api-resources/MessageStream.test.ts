@@ -372,9 +372,10 @@ describe('MessageStream class', () => {
 ]
 `);
     expect(snapshots.at(-1)).toEqual({ location: 'Paris' });
-    // Four non-empty deltas parsed; the final block's cached getter is reused
-    // at content_block_stop, so no extra parse there.
-    expect(partialParse).toHaveBeenCalledTimes(4);
+    // Per-delta snapshots come from the incremental snapshot engine, which does
+    // not call the one-shot parser; only content_block_stop materializes the
+    // finished block's `input` through the memoized lazy getter.
+    expect(partialParse).toHaveBeenCalledTimes(1);
   });
 
   it('applies every message_delta field onto the accumulated message', async () => {
